@@ -11,6 +11,7 @@
 
 #include <gtest/gtest.h>
 #include <openssl/ecdsa.h>
+#include <openssl/ocsp.h>
 #include <openssl/pem.h>
 #include <openssl/rsa.h>
 
@@ -27,6 +28,24 @@
 using namespace nvattestation;
 
 namespace {
+
+// Answers GOOD for every OCSP lookup and counts the lookups.
+class CountingOcspClient : public IOcspHttpClient {
+public:
+    Error get_ocsp_response(const nv_unique_ptr<X509>& /*subject*/,
+                            const nv_unique_ptr<X509>& /*issuer*/,
+                            const nv_unique_ptr<stack_st_X509>& /*intermediates*/,
+                            const nv_unique_ptr<X509_STORE>& /*trust_store*/,
+                            NvOcspResponse& out) override {
+        ++m_calls;
+        out = NvOcspResponse{};
+        out.status = V_OCSP_CERTSTATUS_GOOD;
+        out.nonce_matches = true;
+        out.response_valid = true;
+        return Error::Ok;
+    }
+    int m_calls = 0;
+};
 
 nv_unique_ptr<X509> issue_certificate(EVP_PKEY* subject_key, const char* name,
                                      EVP_PKEY* issuer_key, X509* issuer,
@@ -314,7 +333,9 @@ const std::vector<KeySizeCase>& key_size_cases() {
         {"P521Intermediate", "P-384", 0, "P-521", 0, true, false},
         {"Rsa2048Root", nullptr, 2048, "P-384", 0, false, false},
         {"P256Root", "P-256", 0, "P-384", 0, false, false},
-        {"UnusedP256Certificate", "P-384", 0, "P-384", 0, true, true},
+        // An extra certificate outside the validated path is rejected by the
+        // presented-prefix rule.
+        {"UnusedP256Certificate", "P-384", 0, "P-384", 0, false, true},
         {"P256Leaf", "P-384", 0, "P-384", 0, false, false, true},
         {"RsaPss2048Intermediate", "P-384", 0, nullptr, 2048, false, false, false, true},
         {"RsaPss3072Intermediate", "P-384", 0, nullptr, 3072, true, false, false, true},
@@ -445,7 +466,7 @@ class CertificateKeySizeTest : public P384SignerTest {
                   Error::Ok);
         ASSERT_EQ(m_chain.verify(),
                   (std::string(m_case->name) == "UnknownCriticalExtension" ||
-                   m_case->critical_dice_extension)
+                   m_case->critical_dice_extension || m_case->unused_weak_cert)
                       ? Error::CertChainVerificationFailure : Error::Ok);
     }
 };
@@ -500,7 +521,7 @@ TEST_P(CertificateKeySizeTest, DeviceAppraisalChecksKeySizesInValidatedPath) {
 
 TEST_P(CertificateKeySizeTest, InternalMinimumsCanBeAdjusted) {
     if (std::string(m_case->name) == "UnknownCriticalExtension" ||
-        m_case->critical_dice_extension) {
+        m_case->critical_dice_extension || m_case->unused_weak_cert) {
         return;
     }
     CertificateKeySizeMinimums minimums;
@@ -864,9 +885,25 @@ TEST(CertificateExtensionsTest, CriticalDiceExtensionsRequireKnownOidAndValidDer
         const CertificateKeySizeMinimums minimums;
         EXPECT_EQ(chain.verify(false, &minimums, true, true),
                   test_case.accepted ? Error::Ok : Error::CertChainVerificationFailure);
+        // Per-cert OCSP status (the device AK path) covers an accepted chain
+        // and makes no request for a rejected one.
+        CountingOcspClient ocsp_client;
+        std::vector<PerCertStatus> statuses;
+        const Error status_error =
+            chain.generate_per_cert_status(OcspVerifyOptions(), &ocsp_client, statuses);
         if (test_case.accepted) {
             std::vector<Ect> ects;
             EXPECT_EQ(x509_chain_to_evidence_ects(chain, nullptr, ects), Error::Ok);
+            EXPECT_EQ(status_error, Error::Ok);
+            EXPECT_EQ(ocsp_client.m_calls, 2);
+            ASSERT_EQ(statuses.size(), 2u);
+            for (const auto& status : statuses) {
+                ASSERT_NE(status.ocsp, nullptr);
+                EXPECT_EQ(status.ocsp->crl_status, OCSPStatus::GOOD);
+            }
+        } else {
+            EXPECT_NE(status_error, Error::Ok);
+            EXPECT_EQ(ocsp_client.m_calls, 0);
         }
     }
 }
