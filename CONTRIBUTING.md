@@ -71,6 +71,20 @@
 - Thanks in advance for your patience as we review your contributions; we do appreciate them!
 
 
+#### Licensing New Files
+
+Add an `SPDX-FileCopyrightText` line naming the actual copyright holder and an
+`SPDX-License-Identifier: Apache-2.0` line to new SDK source files. Put both
+lines in a comment near the top of the file.
+
+The Filename and SPDX policy workflow checks for both lines in the first
+25 lines of new C, C++, Rust, Python, shell, and CMake source files. It does
+not check formats such as JSON or binary fixtures. The full Apache-2.0 text
+is in the root [LICENSE](LICENSE).
+
+Preserve third-party notices and call out any different license in the PR
+so reviewers can check compatibility.
+
 #### Pull Requests
 Developer workflow for code contributions is as follows:
 
