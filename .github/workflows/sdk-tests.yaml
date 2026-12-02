@@ -157,6 +157,20 @@ jobs:
           cargo clippy --manifest-path nv-attestation-sdk-rust/Cargo.toml \
             --workspace --all-targets --all-features -- -D warnings
 
+      - name: Check generated zcbor bindings
+        if: matrix.name == 'normal'
+        shell: bash
+        run: |
+          cmake -S nv-attestation-sdk-cpp -B build/sdk -DREGENERATE_ZCBOR=ON
+          cmake --build build/sdk --target zcbor-generated
+          changes=$(git status --short --untracked-files=all -- nv-attestation-sdk-cpp/generated/)
+          if [[ -n "$changes" ]]; then
+            printf '%s\n' "$changes"
+            git diff -- nv-attestation-sdk-cpp/generated/
+            echo "Regenerated zcbor bindings differ. Commit the generated files with the schema changes."
+            exit 1
+          fi
+
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
