@@ -57,6 +57,25 @@ TEST(HttpOptions, SetBothTlsCaCertAndCaPath) {
     ASSERT_EQ(options.tls_ca_path, "/etc/ssl/certs");
 }
 
+TEST(LinuxCaStoreTest, DirectoryOverrideKeepsDefaultBundle) {
+    const auto store = with_ca_store_defaults({nullptr, "/custom/certs"}, {"/system/ca.crt", nullptr});
+    EXPECT_STREQ(store.bundle, "/system/ca.crt");
+    EXPECT_STREQ(store.directory, "/custom/certs");
+}
+
+TEST(LinuxCaStoreTest, BundleOverrideKeepsDefaultDirectory) {
+    const auto store = with_ca_store_defaults({"/custom/ca.crt", nullptr}, {nullptr, "/system/certs"});
+    EXPECT_STREQ(store.bundle, "/custom/ca.crt");
+    EXPECT_STREQ(store.directory, "/system/certs");
+}
+
+TEST(LinuxCaStoreTest, ExplicitOptionsReplaceCorrespondingDefaults) {
+    const auto store = with_ca_store_defaults({"/custom/ca.crt", "/custom/certs"},
+                                               {"/system/ca.crt", "/system/certs"});
+    EXPECT_STREQ(store.bundle, "/custom/ca.crt");
+    EXPECT_STREQ(store.directory, "/custom/certs");
+}
+
 // === TLS Integration Tests ===
 // Spins up a local Python HTTPS server with self-signed certs and verifies
 // that NvHttpClient respects CURLOPT_CAINFO/CURLOPT_CAPATH options.

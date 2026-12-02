@@ -20,6 +20,13 @@ struct LinuxCaStore {
     const char* directory = nullptr;
 };
 
+inline LinuxCaStore with_ca_store_defaults(LinuxCaStore overrides, LinuxCaStore defaults) {
+    return {
+        overrides.bundle != nullptr ? overrides.bundle : defaults.bundle,
+        overrides.directory != nullptr ? overrides.directory : defaults.directory,
+    };
+}
+
 inline bool is_readable_ca_file(const char* path) {
     // Follow symlinks, which distro CA stores commonly use.
     struct stat info {};

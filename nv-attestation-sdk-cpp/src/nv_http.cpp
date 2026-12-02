@@ -128,12 +128,8 @@ const char* curl_error_kind(CURLcode curl_code) {
         curl_easy_setopt(curl_handle.get(), CURLOPT_CONNECTTIMEOUT_MS, m_options.connection_timeout_ms);
         curl_easy_setopt(curl_handle.get(), CURLOPT_TIMEOUT_MS, m_options.request_timeout_ms);
 
-        if (!m_options.tls_ca_cert.empty()) {
-            curl_easy_setopt(curl_handle.get(), CURLOPT_CAINFO, m_options.tls_ca_cert.c_str());
-        }
-        if (!m_options.tls_ca_path.empty()) {
-            curl_easy_setopt(curl_handle.get(), CURLOPT_CAPATH, m_options.tls_ca_path.c_str());
-        }
+        const char* ca_bundle = m_options.tls_ca_cert.empty() ? nullptr : m_options.tls_ca_cert.c_str();
+        const char* ca_directory = m_options.tls_ca_path.empty() ? nullptr : m_options.tls_ca_path.c_str();
 
 #ifdef NVAT_RESOLVE_LINUX_CA_STORE
         // The vendored libraries have no portable default location.
@@ -145,21 +141,24 @@ const char* curl_error_kind(CURLcode curl_code) {
              "/etc/ssl/ca-bundle.pem",
              "/etc/ssl/cert.pem"},
             {"/etc/ssl/certs", "/etc/pki/tls/certs"});
-        const bool use_system_ca = m_options.tls_ca_cert.empty() && m_options.tls_ca_path.empty();
         // Use the system store for the HTTPS proxy's own TLS certificate.
-        // Use it for the destination server only when the caller gave no CA override.
-        if (store.bundle) {
+        if (store.bundle != nullptr) {
             curl_easy_setopt(curl_handle.get(), CURLOPT_PROXY_CAINFO, store.bundle);
-            if (use_system_ca) {
-                curl_easy_setopt(curl_handle.get(), CURLOPT_CAINFO, store.bundle);
-            }
-        } else if (store.directory) {
+        } else if (store.directory != nullptr) {
             curl_easy_setopt(curl_handle.get(), CURLOPT_PROXY_CAPATH, store.directory);
-            if (use_system_ca) {
-                curl_easy_setopt(curl_handle.get(), CURLOPT_CAPATH, store.directory);
-            }
         }
+        // A caller's bundle or directory replaces only the corresponding default.
+        const auto origin_store = with_ca_store_defaults({ca_bundle, ca_directory}, store);
+        ca_bundle = origin_store.bundle;
+        ca_directory = origin_store.directory;
 #endif
+
+        if (ca_bundle != nullptr) {
+            curl_easy_setopt(curl_handle.get(), CURLOPT_CAINFO, ca_bundle);
+        }
+        if (ca_directory != nullptr) {
+            curl_easy_setopt(curl_handle.get(), CURLOPT_CAPATH, ca_directory);
+        }
 
         curl_easy_setopt(curl_handle.get(), CURLOPT_URL, request.url.c_str());
 
