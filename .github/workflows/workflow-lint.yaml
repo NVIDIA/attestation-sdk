@@ -1,0 +1,36 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+name: Workflow lint
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: Lint GitHub Actions workflows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check out source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Run actionlint
+        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.9 -shellcheck= -pyflakes=
+
+      - name: Run zizmor
+        run: pipx run --spec zizmor==1.33.1 zizmor --offline .github/workflows
+
+      - name: Run ShellCheck on changed scripts
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          git diff --name-only --diff-filter=ACMRT -z HEAD^1 HEAD -- ':(glob)**/*.sh' |
+            xargs -0 -r shellcheck --
