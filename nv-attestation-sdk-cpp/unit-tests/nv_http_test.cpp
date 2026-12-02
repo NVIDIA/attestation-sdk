@@ -25,6 +25,7 @@
 #include "gtest/gtest.h"
 
 #include "local_https_test_server.h"
+#include "nv_http_ca_store.h"
 
 using namespace nvattestation;
 
@@ -83,6 +84,32 @@ protected:
 
 LocalHttpsTestServer NvHttpClientTlsTest::m_server;
 bool NvHttpClientTlsTest::m_setup_ok = false;
+
+TEST_F(NvHttpClientTlsTest, SelectsTheFirstAvailableSystemCaBundle) {
+    const auto missing = cert_path("missing-ca.crt");
+    const auto bundle = cert_path("tls_ca_cert.pem");
+    const auto directory = m_server.cert_dir();
+    const auto store = select_linux_ca_store({missing.c_str(), directory.c_str(), bundle.c_str()},
+                                             {directory.c_str()});
+    EXPECT_STREQ(store.bundle, bundle.c_str());
+    EXPECT_EQ(store.directory, nullptr);
+}
+
+TEST_F(NvHttpClientTlsTest, FallsBackToAHashedSystemCaDirectory) {
+    const auto missing = cert_path("missing-ca.crt");
+    const auto directory = m_server.cert_dir();
+    const auto store = select_linux_ca_store({missing.c_str()}, {missing.c_str(), directory.c_str()});
+    EXPECT_EQ(store.bundle, nullptr);
+    EXPECT_STREQ(store.directory, directory.c_str());
+}
+
+TEST_F(NvHttpClientTlsTest, LeavesSystemCaStoreUnsetWhenNoLocationIsUsable) {
+    const auto missing = cert_path("missing-ca.crt");
+    const auto bundle = cert_path("tls_ca_cert.pem");
+    const auto store = select_linux_ca_store({missing.c_str()}, {missing.c_str(), bundle.c_str()});
+    EXPECT_EQ(store.bundle, nullptr);
+    EXPECT_EQ(store.directory, nullptr);
+}
 
 TEST_F(NvHttpClientTlsTest, GetAsString) {
     HttpOptions options;

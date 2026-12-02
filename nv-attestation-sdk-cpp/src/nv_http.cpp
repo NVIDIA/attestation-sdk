@@ -30,6 +30,10 @@
 #include "nv_attestation/request_id.h"
 #include "nv_attestation/utils.h"
 
+#ifdef NVAT_RESOLVE_LINUX_CA_STORE
+#include "nv_http_ca_store.h"
+#endif
+
 namespace nvattestation {
 
 namespace {
@@ -130,6 +134,32 @@ const char* curl_error_kind(CURLcode curl_code) {
         if (!m_options.tls_ca_path.empty()) {
             curl_easy_setopt(curl_handle.get(), CURLOPT_CAPATH, m_options.tls_ca_path.c_str());
         }
+
+#ifdef NVAT_RESOLVE_LINUX_CA_STORE
+        // The vendored libraries have no portable default location.
+        // See Go's Linux system trust-store locations: https://go.dev/src/crypto/x509/root_linux.go
+        const auto store = select_linux_ca_store(
+            {"/etc/ssl/certs/ca-certificates.crt",
+             "/etc/pki/tls/certs/ca-bundle.crt",
+             "/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem",
+             "/etc/ssl/ca-bundle.pem",
+             "/etc/ssl/cert.pem"},
+            {"/etc/ssl/certs", "/etc/pki/tls/certs"});
+        const bool use_system_ca = m_options.tls_ca_cert.empty() && m_options.tls_ca_path.empty();
+        // Use the system store for the HTTPS proxy's own TLS certificate.
+        // Use it for the destination server only when the caller gave no CA override.
+        if (store.bundle) {
+            curl_easy_setopt(curl_handle.get(), CURLOPT_PROXY_CAINFO, store.bundle);
+            if (use_system_ca) {
+                curl_easy_setopt(curl_handle.get(), CURLOPT_CAINFO, store.bundle);
+            }
+        } else if (store.directory) {
+            curl_easy_setopt(curl_handle.get(), CURLOPT_PROXY_CAPATH, store.directory);
+            if (use_system_ca) {
+                curl_easy_setopt(curl_handle.get(), CURLOPT_CAPATH, store.directory);
+            }
+        }
+#endif
 
         curl_easy_setopt(curl_handle.get(), CURLOPT_URL, request.url.c_str());
 
