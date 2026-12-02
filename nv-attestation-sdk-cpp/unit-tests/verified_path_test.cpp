@@ -30,7 +30,7 @@ namespace {
 const std::string kDir = "testdata/x509_verified_path/";
 
 std::string cert(const std::string& name) {
-    std::ifstream file(kDir + name + ".pem", std::ios::binary);
+    std::ifstream file(kDir + name + ".crt", std::ios::binary);
     EXPECT_TRUE(file.good()) << name;
     return std::string((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
 }
