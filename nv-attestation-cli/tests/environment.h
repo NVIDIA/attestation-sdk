@@ -131,7 +131,11 @@ class Environment : public ::testing::Environment {
             }
 
             service_key = get_env_or_default("NVAT_C_SDK_TEST_SERVICE_KEY", "");
-            ASSERT_FALSE(service_key.empty()) << "Service key is empty, please set NVAT_C_SDK_TEST_SERVICE_KEY environment variable";
+            const bool require_service_key = test_mode != "unit" ||
+                get_env_or_default("NVAT_TEST_REQUIRE_SERVICE_KEY", "1") != "0";
+            if (require_service_key) {
+                ASSERT_FALSE(service_key.empty()) << "Service key is empty, please set NVAT_C_SDK_TEST_SERVICE_KEY environment variable";
+            }
 
             rim_url = get_env_or_default("NVAT_RIM_SERVICE_BASE_URL", "https://rim-internal.attestation.nvidia.com/internal");
             ocsp_url = get_env_or_default("NVAT_OCSP_BASE_URL", "https://ocsp.ndis-stg.nvidia.com");
