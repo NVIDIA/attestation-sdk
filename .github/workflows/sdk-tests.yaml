@@ -157,6 +157,37 @@ jobs:
           cargo clippy --manifest-path nv-attestation-sdk-rust/Cargo.toml \
             --workspace --all-targets --all-features -- -D warnings
 
+      - name: Build CLI and offline test binaries
+        if: matrix.name == 'normal'
+        run: |
+          cmake -S nv-attestation-cli -B build/cli -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON -DUSE_SYSTEM_NVAT=ON \
+            -DNVAT_INCLUDE_DIR="$GITHUB_WORKSPACE/build/sdk/include" \
+            -DNVAT_LIBRARY="$GITHUB_WORKSPACE/build/sdk/libnvat.so"
+          cmake --build build/cli --parallel 2 --target \
+            nv-attestation-cli-tests nv-attestation-relying-party-policy-v2-tests
+
+      - name: Run offline CLI tests
+        if: matrix.name == 'normal'
+        env:
+          NVAT_CLI_TEST_LABEL: offline
+        run: |
+          ctest --test-dir build/cli --output-on-failure --no-tests=error \
+            --parallel 1 --timeout 60 \
+            -R '^(Attest(V2)?Mock|Collect(CmwJson|Evidence)Mock|FakeNvatControl|Make(Http|OcspClient)OptionsMock|RelyingPartyPolicyV2|Utils|VerifyToken(BuildJson|Ear|ExitCode|Mock|ResultHasClaims))\.' \
+            --output-junit "$GITHUB_WORKSPACE/build/cli/test-results.xml"
+
+          # CTest can report a failed GoogleTest setup as skipped.
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+
+          report = ET.parse("build/cli/test-results.xml")
+          skipped = [case.attrib["name"] for case in report.iter("testcase")
+                     if case.find("skipped") is not None]
+          if skipped:
+              raise SystemExit(f"{len(skipped)} offline CLI tests skipped; first: {skipped[0]}")
+          PY
+
       - name: Check generated zcbor bindings
         if: matrix.name == 'normal'
         shell: bash
@@ -180,3 +211,4 @@ jobs:
           path: |
             build/sdk/test-results.xml
             build/sdk/Testing/Temporary/LastTest.log
+            build/cli/test-results.xml
