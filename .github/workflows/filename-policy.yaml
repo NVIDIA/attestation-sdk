@@ -1,0 +1,38 @@
+name: Filename policy
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  filename-policy:
+    name: Prohibited filenames
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check out proposed merge
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Reject .pem and .key paths
+        shell: bash
+        run: |
+          # Compare the proposed tree with its first parent (the base branch).
+          git diff --no-renames --name-only --diff-filter=ACMRT -z HEAD^1 HEAD -- |
+            (
+              failed=0
+              while IFS= read -r -d '' path; do
+                case "$path" in
+                  *.pem|*.key)
+                    printf 'Prohibited filename: %q\n' "$path" >&2
+                    failed=1
+                    ;;
+                esac
+              done
+              exit "$failed"
+            )
