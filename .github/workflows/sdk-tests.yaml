@@ -122,10 +122,11 @@ jobs:
           PY
 
       - name: Run selected SDK tests
-        run: >-
-          ctest --test-dir build/sdk --output-on-failure --no-tests=error --timeout 180
-          --tests-from-file "$GITHUB_WORKSPACE/.github/sdk-tests.txt"
-          --output-junit "$GITHUB_WORKSPACE/build/sdk/test-results.xml"
+        run: |
+          ctest --test-dir build/sdk --output-on-failure --no-tests=error --timeout 180 \
+            --tests-from-file "$GITHUB_WORKSPACE/.github/sdk-tests.txt" \
+            --output-junit "$GITHUB_WORKSPACE/build/sdk/test-results.xml"
+          python3 .github/scripts/check-ctest-skips.py build/sdk/test-results.xml
 
       - name: Run clang-tidy on changed SDK sources
         if: matrix.name == 'normal' && github.event_name == 'pull_request'
@@ -177,16 +178,7 @@ jobs:
             -R '^(Attest(V2)?Mock|Collect(CmwJson|Evidence)Mock|FakeNvatControl|Make(Http|OcspClient)OptionsMock|RelyingPartyPolicyV2|Utils|VerifyToken(BuildJson|Ear|ExitCode|Mock|ResultHasClaims))\.' \
             --output-junit "$GITHUB_WORKSPACE/build/cli/test-results.xml"
 
-          # CTest can report a failed GoogleTest setup as skipped.
-          python3 - <<'PY'
-          import xml.etree.ElementTree as ET
-
-          report = ET.parse("build/cli/test-results.xml")
-          skipped = [case.attrib["name"] for case in report.iter("testcase")
-                     if case.find("skipped") is not None]
-          if skipped:
-              raise SystemExit(f"{len(skipped)} offline CLI tests skipped; first: {skipped[0]}")
-          PY
+          python3 .github/scripts/check-ctest-skips.py build/cli/test-results.xml
 
       - name: Check generated zcbor bindings
         if: matrix.name == 'normal'
