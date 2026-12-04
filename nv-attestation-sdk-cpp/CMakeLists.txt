@@ -334,6 +334,16 @@ else()
   else()
     set(_EP_CC "${CMAKE_C_COMPILER}")
   endif()
+  # On macOS, pass the SDK and architectures CMake selected to the sub-builds.
+  # They go in CC rather than CFLAGS so autoconf's preprocessor checks see them.
+  if(APPLE)
+    if(CMAKE_OSX_SYSROOT)
+      string(APPEND _EP_CC " -isysroot ${CMAKE_OSX_SYSROOT}")
+    endif()
+    foreach(_ep_arch IN LISTS CMAKE_OSX_ARCHITECTURES)
+      string(APPEND _EP_CC " -arch ${_ep_arch}")
+    endforeach()
+  endif()
   set(_EP_CFLAGS "${CMAKE_C_FLAGS} -fPIC")
 
   # Build OpenSSL statically — RHEL8 ships 1.1.1 but the code needs 3.x APIs
