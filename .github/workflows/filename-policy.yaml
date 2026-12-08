@@ -1,0 +1,64 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+name: Filename and SPDX policy
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  filename-policy:
+    name: Filename and SPDX checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check out proposed merge
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Reject .pem and .key paths
+        shell: bash
+        run: |
+          # Compare the proposed tree with its first parent (the base branch).
+          git diff --no-renames --name-only --diff-filter=ACMRT -z HEAD^1 HEAD -- |
+            (
+              failed=0
+              while IFS= read -r -d '' path; do
+                case "$path" in
+                  *.pem|*.key)
+                    printf 'Prohibited filename: %q\n' "$path" >&2
+                    failed=1
+                    ;;
+                esac
+              done
+              exit "$failed"
+            )
+
+      - name: Check SPDX headers on new source files
+        shell: bash
+        run: |
+          comment='^[[:space:]]*(#|//|/\*|\*)[[:space:]]*'
+          git diff --find-renames --name-only --diff-filter=A -z HEAD^1 HEAD -- |
+            (
+              failed=0
+              while IFS= read -r -d '' path; do
+                case "$path" in
+                  *.c|*.cc|*.cpp|*.cxx|*.h|*.hh|*.hpp|*.hxx|*.h.in|*.rs|*.py|*.sh|*.cmake|CMakeLists.txt|*/CMakeLists.txt) ;;
+                  *) continue ;;
+                esac
+                [[ -f "$path" && ! -L "$path" ]] || continue
+                header=$(head -n 25 -- "$path")
+                if ! grep -Eq "${comment}SPDX-FileCopyrightText:[[:space:]]*[^[:space:]*]" <<< "$header" ||
+                   ! grep -Eq "${comment}SPDX-License-Identifier:[[:space:]]*[^[:space:]*]" <<< "$header"; then
+                  printf 'Missing or empty SPDX header field in %q\n' "$path" >&2
+                  failed=1
+                fi
+              done
+              exit "$failed"
+            )
