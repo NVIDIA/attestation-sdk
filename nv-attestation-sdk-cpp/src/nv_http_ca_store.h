@@ -13,6 +13,8 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include "nv_attestation/log.h"
+
 namespace nvattestation {
 
 struct LinuxCaStore {
@@ -39,6 +41,7 @@ inline bool has_hashed_ca_certificates(const char* path) {
     const auto close_dir = [](DIR* handle) { closedir(handle); };
     std::unique_ptr<DIR, decltype(close_dir)> dir(opendir(path), close_dir);
     if (!dir) {
+        LOG_TRACE("Linux CA store: skipping directory " << path << " (could not open)");
         return false;
     }
     while (const auto* entry = readdir(dir.get())) {
@@ -51,6 +54,7 @@ inline bool has_hashed_ca_certificates(const char* path) {
             return true;
         }
     }
+    LOG_TRACE("Linux CA store: skipping directory " << path << " (no readable hashed certificates found)");
     return false;
 }
 
@@ -59,14 +63,18 @@ inline LinuxCaStore select_linux_ca_store(std::initializer_list<const char*> bun
     // Try all bundle locations before falling back to a hashed directory.
     for (const char* path : bundles) {
         if (is_readable_ca_file(path)) {
+            LOG_TRACE("Linux CA store: selected bundle " << path);
             return {path, nullptr};
         }
+        LOG_TRACE("Linux CA store: skipping bundle " << path << " (not a readable, nonempty regular file)");
     }
     for (const char* path : directories) {
         if (has_hashed_ca_certificates(path)) {
+            LOG_TRACE("Linux CA store: selected directory " << path);
             return {nullptr, path};
         }
     }
+    LOG_TRACE("Linux CA store: no usable bundle or directory");
     return {};
 }
 

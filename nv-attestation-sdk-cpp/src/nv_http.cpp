@@ -87,6 +87,21 @@ const char* curl_error_kind(CURLcode curl_code) {
         out_client.m_options = std::move(options);
         out_client.m_service = std::move(service);
 
+#ifdef NVAT_RESOLVE_LINUX_CA_STORE
+        // Vendored curl has no portable default location. Keep the selected
+        // path (a string literal), so each request can use the current CA data.
+        // See Go's Linux system trust-store locations: https://go.dev/src/crypto/x509/root_linux.go
+        const auto store = select_linux_ca_store(
+            {"/etc/ssl/certs/ca-certificates.crt",
+             "/etc/pki/tls/certs/ca-bundle.crt",
+             "/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem",
+             "/etc/ssl/ca-bundle.pem",
+             "/etc/ssl/cert.pem"},
+            {"/etc/ssl/certs", "/etc/pki/tls/certs"});
+        out_client.m_system_ca_bundle = store.bundle;
+        out_client.m_system_ca_directory = store.directory;
+#endif
+
         return Error::Ok;
     }
 
@@ -132,15 +147,7 @@ const char* curl_error_kind(CURLcode curl_code) {
         const char* ca_directory = m_options.tls_ca_path.empty() ? nullptr : m_options.tls_ca_path.c_str();
 
 #ifdef NVAT_RESOLVE_LINUX_CA_STORE
-        // The vendored libraries have no portable default location.
-        // See Go's Linux system trust-store locations: https://go.dev/src/crypto/x509/root_linux.go
-        const auto store = select_linux_ca_store(
-            {"/etc/ssl/certs/ca-certificates.crt",
-             "/etc/pki/tls/certs/ca-bundle.crt",
-             "/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem",
-             "/etc/ssl/ca-bundle.pem",
-             "/etc/ssl/cert.pem"},
-            {"/etc/ssl/certs", "/etc/pki/tls/certs"});
+        const LinuxCaStore store{m_system_ca_bundle, m_system_ca_directory};
         // Use the system store for the HTTPS proxy's own TLS certificate.
         if (store.bundle != nullptr) {
             curl_easy_setopt(curl_handle.get(), CURLOPT_PROXY_CAINFO, store.bundle);
