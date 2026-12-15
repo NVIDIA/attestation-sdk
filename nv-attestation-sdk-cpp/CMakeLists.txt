@@ -450,6 +450,11 @@ else()
 
   # Build libcurl statically — RHEL8 ships 7.61 but the code needs the URL API (>= 7.62)
   set(CURL_INSTALL_DIR "${CMAKE_BINARY_DIR}/curl-install")
+  set(NVAT_CURL_CA_OPTIONS)
+  if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    # NvHttpClient selects the CA store on the installed host.
+    set(NVAT_CURL_CA_OPTIONS --without-ca-bundle --without-ca-path --without-ca-fallback)
+  endif()
 
   ExternalProject_Add(curl_external
     DEPENDS openssl_external
@@ -465,6 +470,7 @@ else()
       --without-libidn2
       --without-librtmp
       --without-libpsl
+      ${NVAT_CURL_CA_OPTIONS}
       --disable-ldap
       --disable-shared
       --enable-static
@@ -592,6 +598,9 @@ target_include_directories(nvat SYSTEM PRIVATE
 
 # Apply zcbor logger override to generated decoder sources
 target_compile_definitions(nvat PRIVATE ZCBOR_PRINT_FUNC=nvat_zcbor_log ${ZCBOR_ABI_DEFINITIONS})
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT USE_SYSTEM_DEPS)
+  target_compile_definitions(nvat PRIVATE NVAT_RESOLVE_LINUX_CA_STORE)
+endif()
 
 if(CMAKE_BUILD_TYPE STREQUAL "Debug" AND (NOT SANITIZER OR SANITIZER STREQUAL "OFF"))
   target_compile_definitions(nvat PRIVATE ZCBOR_VERBOSE)

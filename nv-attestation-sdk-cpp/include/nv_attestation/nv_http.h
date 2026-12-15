@@ -143,6 +143,8 @@ namespace nvattestation {
             HttpOptions m_options;
             std::string m_service_key;
             std::string m_service = kServiceUnknown;
+            const char* m_system_ca_bundle = nullptr;
+            const char* m_system_ca_directory = nullptr;
 
             static size_t curl_write_callback(void *contents, size_t size, size_t nmemb, void *userp);
     };
