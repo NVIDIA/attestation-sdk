@@ -222,6 +222,9 @@ foreach(cddl_file ${CDDL_FILES})
     list(APPEND GENERATED_HEADERS ${gen_h} ${gen_types_h})
 endforeach()
 
+if(REGENERATE_ZCBOR)
+    add_custom_target(zcbor-generated DEPENDS ${GENERATED_SOURCES} ${GENERATED_HEADERS})
+endif()
 
 set_source_files_properties(${GENERATED_SOURCES} PROPERTIES
     COMPILE_OPTIONS "-include;${CMAKE_CURRENT_SOURCE_DIR}/include/zcbor_logger.h;-Wno-type-limits"

@@ -55,7 +55,7 @@ def main():
     certs["unrelated"] = certificate("Test Unrelated", keys["unrelated"], certs["l3"], keys["l3"], False)
     certs["stranger_root"] = certificate("Test Stranger CA", keys["stranger_root"], None, keys["stranger_root"], True)
     for label, cert in certs.items():
-        (OUT / f"{label}.pem").write_bytes(cert.public_bytes(serialization.Encoding.PEM))
+        (OUT / f"{label}.crt").write_bytes(cert.public_bytes(serialization.Encoding.PEM))
 
 
 if __name__ == "__main__":

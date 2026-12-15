@@ -12,6 +12,24 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  rust-fmt:
+    name: Rust formatting
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      RUSTUP_TOOLCHAIN: stable
+    steps:
+      - name: Check out source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Check Rust formatting
+        working-directory: nv-attestation-sdk-rust
+        run: |
+          rustup component add rustfmt
+          cargo fmt --all -- --check
+
   sdk-tests:
     name: SDK ${{ matrix.name }}
     runs-on: ubuntu-24.04
@@ -45,6 +63,7 @@ jobs:
       - name: Check out source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
+          fetch-depth: 2
           persist-credentials: false
 
       - name: Install build dependencies
@@ -72,6 +91,7 @@ jobs:
         run: >-
           cmake -S nv-attestation-sdk-cpp -B build/sdk -G Ninja
           -DCMAKE_BUILD_TYPE=${{ matrix.build-type }}
+          -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
           -DSANITIZER=${{ matrix.sanitizer }}
           -DUSE_SYSTEM_DEPS=ON
           -DBUILD_TESTING=ON
@@ -102,10 +122,79 @@ jobs:
           PY
 
       - name: Run selected SDK tests
-        run: >-
-          ctest --test-dir build/sdk --output-on-failure --no-tests=error --timeout 180
-          --tests-from-file "$GITHUB_WORKSPACE/.github/sdk-tests.txt"
-          --output-junit "$GITHUB_WORKSPACE/build/sdk/test-results.xml"
+        run: |
+          ctest --test-dir build/sdk --output-on-failure --no-tests=error --timeout 180 \
+            --tests-from-file "$GITHUB_WORKSPACE/.github/sdk-tests.txt" \
+            --output-junit "$GITHUB_WORKSPACE/build/sdk/test-results.xml"
+          python3 .github/scripts/check-ctest-skips.py build/sdk/test-results.xml
+
+      - name: Run clang-tidy on changed SDK sources
+        if: matrix.name == 'normal' && github.event_name == 'pull_request'
+        working-directory: nv-attestation-sdk-cpp
+        shell: bash
+        run: |
+          sudo apt-get install -y --no-install-recommends clang-tidy-18
+          # The proposed merge's first parent is the PR base.
+          git diff --relative --name-only --diff-filter=ACMR -z HEAD^1 HEAD -- ':(glob)src/**/*.cpp' |
+            xargs -0 -r clang-tidy-18 -p=../build/sdk --quiet
+
+      - name: Run Clippy and tests on the Rust workspace
+        if: matrix.name == 'normal'
+        shell: bash
+        env:
+          LIBCLANG_PATH: /usr/lib/llvm-18/lib
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            changed=$(git diff --name-only HEAD^1 HEAD -- nv-attestation-sdk-rust/ nv-attestation-sdk-cpp/ .github/workflows/sdk-tests.yaml)
+            if [[ -z "$changed" ]]; then
+              echo "No SDK or Rust changes; skipping Clippy and Rust tests."
+              exit 0
+            fi
+          fi
+          sudo apt-get install -y --no-install-recommends libclang-18-dev
+          rustup component add clippy
+          # The Rust build script looks for the SDK in this source-relative directory.
+          ln -s ../build/sdk nv-attestation-sdk-cpp/build
+          cargo clippy --manifest-path nv-attestation-sdk-rust/Cargo.toml \
+            --workspace --all-targets --all-features -- -D warnings
+          LD_LIBRARY_PATH="$GITHUB_WORKSPACE/build/sdk${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
+            cargo test --manifest-path nv-attestation-sdk-rust/Cargo.toml --workspace --all-features
+
+      - name: Build CLI and offline test binaries
+        if: matrix.name == 'normal'
+        run: |
+          cmake -S nv-attestation-cli -B build/cli -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON -DUSE_SYSTEM_NVAT=ON \
+            -DNVAT_INCLUDE_DIR="$GITHUB_WORKSPACE/build/sdk/include" \
+            -DNVAT_LIBRARY="$GITHUB_WORKSPACE/build/sdk/libnvat.so"
+          cmake --build build/cli --parallel 2 --target \
+            nv-attestation-cli-tests nv-attestation-relying-party-policy-v2-tests
+
+      - name: Run offline CLI tests
+        if: matrix.name == 'normal'
+        env:
+          NVAT_CLI_TEST_LABEL: offline
+        run: |
+          ctest --test-dir build/cli --output-on-failure --no-tests=error \
+            --parallel 1 --timeout 60 \
+            -R '^(Attest(V2)?Mock|Collect(CmwJson|Evidence)Mock|FakeNvatControl|Make(Http|OcspClient)OptionsMock|RelyingPartyPolicyV2|Utils|VerifyToken(BuildJson|Ear|ExitCode|Mock|ResultHasClaims))\.' \
+            --output-junit "$GITHUB_WORKSPACE/build/cli/test-results.xml"
+
+          python3 .github/scripts/check-ctest-skips.py build/cli/test-results.xml
+
+      - name: Check generated zcbor bindings
+        if: matrix.name == 'normal'
+        shell: bash
+        run: |
+          cmake -S nv-attestation-sdk-cpp -B build/sdk -DREGENERATE_ZCBOR=ON
+          cmake --build build/sdk --target zcbor-generated
+          changes=$(git status --short --untracked-files=all -- nv-attestation-sdk-cpp/generated/)
+          if [[ -n "$changes" ]]; then
+            printf '%s\n' "$changes"
+            git diff -- nv-attestation-sdk-cpp/generated/
+            echo "Regenerated zcbor bindings differ. Commit the generated files with the schema changes."
+            exit 1
+          fi
 
       - name: Upload test results
         if: always()
@@ -116,3 +205,4 @@ jobs:
           path: |
             build/sdk/test-results.xml
             build/sdk/Testing/Temporary/LastTest.log
+            build/cli/test-results.xml
