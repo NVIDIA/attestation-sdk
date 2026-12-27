@@ -63,7 +63,10 @@ inline bool ends_with(const std::string &str, const std::string &suffix) {
 }
 
 inline Error readFileIntoString(const std::string& path, std::string& out_content) {
-    std::ifstream ifs(path);
+    // Binary mode: callers read signatures, CBOR (CoRIM) and other raw bytes.
+    // On Windows, text mode rewrites CRLF to LF and stops at byte 0x1A, which
+    // silently truncates or alters such files. No effect on POSIX systems.
+    std::ifstream ifs(path, std::ios::binary);
     if (!ifs) {
         LOG_ERROR("Could not open file: " << path);
         return Error::InternalError;
