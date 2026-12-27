@@ -215,13 +215,13 @@ TEST_F(GpuEvidenceTest, CanSerializeAndDeserialize) {
 
     // LOG_DEBUG("Serialized evidence: " << json_string);
     // save to a temp file
-    std::string temp_file_path = "/tmp/gpu_evidence.json";
-    std::ofstream temp_file(temp_file_path);
+    std::string evidence_file_path = temp_file_path("gpu_evidence.json");
+    std::ofstream temp_file(evidence_file_path);
     temp_file << json_string;
     temp_file.close();
 
     GpuEvidenceSourceFromJsonFile source;
-    error = GpuEvidenceSourceFromJsonFile::create(temp_file_path, source);
+    error = GpuEvidenceSourceFromJsonFile::create(evidence_file_path, source);
     ASSERT_EQ(error, Error::Ok);
 
     std::vector<std::shared_ptr<GpuEvidence>> deserialized_evidence_list;

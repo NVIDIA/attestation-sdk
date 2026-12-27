@@ -268,7 +268,11 @@ namespace nvattest {
         if (!evidence_verification_options.nras_url.empty()) {
             std::string nras_base = evidence_verification_options.nras_url;
             // Ensure remote verifiers use the user-specified NRAS base URL
+#ifdef _WIN32
+            _putenv_s("NVAT_NRAS_BASE_URL", nras_base.c_str());
+#else
             setenv("NVAT_NRAS_BASE_URL", nras_base.c_str(), 1);
+#endif
         }
 
         err = set_relying_party_policy(*(ctx.get()), evidence_verification_options.relying_party_policy);

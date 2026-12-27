@@ -20,6 +20,8 @@
 #include <thread>
 #include <chrono> // Add chrono for time calculations
 #include <regex>  // Add regex for ISO8601 pattern matching
+#include <iomanip>
+#include <sstream>
 
 //third party
 #include "gtest/gtest.h"
@@ -327,7 +329,9 @@ TEST_F(RimDocumentFixture, CalculateMinExpirationTime) {
     
     // Convert ISO8601 string back to time_t and verify it matches
     struct tm tm_from_iso = {};
-    strptime(iso8601_time.c_str(), "%Y-%m-%dT%H:%M:%SZ", &tm_from_iso);
+    std::istringstream iso_stream(iso8601_time);
+    iso_stream >> std::get_time(&tm_from_iso, "%Y-%m-%dT%H:%M:%SZ");
+    ASSERT_FALSE(iso_stream.fail());
     time_t time_from_iso = timegm(&tm_from_iso);
     
     EXPECT_EQ(min_expiration, time_from_iso);

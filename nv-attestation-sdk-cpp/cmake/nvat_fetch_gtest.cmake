@@ -13,6 +13,8 @@ FetchContent_Declare(
   GIT_SHALLOW TRUE
   EXCLUDE_FROM_ALL
 )
+# On MSVC, use the same C runtime (/MD) as the rest of the project.
+set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(googletest)
 
 foreach(_gt_target gtest gtest_main gmock gmock_main)

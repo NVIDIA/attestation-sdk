@@ -104,7 +104,9 @@ target_include_directories(nv-attestation-unit-tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/include
 )
 
-target_compile_options(nv-attestation-unit-tests PRIVATE -Wno-unused)
+if(NOT MSVC)
+  target_compile_options(nv-attestation-unit-tests PRIVATE -Wno-unused)
+endif()
 target_compile_definitions(nv-attestation-unit-tests PRIVATE
     NVAT_REPOSITORY_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/../.."
 )
@@ -183,7 +185,9 @@ if (CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
         INTERFACE ${jwt-cpp_SOURCE_DIR}/include)
     # jwt-cpp is advertized as a c++11 library. but it somehow uses c++17 features,
     # but it should work with c++14 also. so disable this warning.
-    target_compile_options(own-jwt-cpp INTERFACE -Wno-c++17-extensions)
+    if(NOT MSVC)
+        target_compile_options(own-jwt-cpp INTERFACE -Wno-c++17-extensions)
+    endif()
 endif()
 
 target_link_libraries(nv-attestation-unit-tests PRIVATE
@@ -238,16 +242,22 @@ file(COPY ${CMAKE_CURRENT_SOURCE_DIR}/testdata
 # test binary runs. Always runs; the underlying script is idempotent. Also
 # re-syncs the .diag source-of-truth so post-configure edits aren't masked by
 # the configure-time file(COPY) above.
-add_custom_target(prepare-test-data-for-unit-tests ALL
-    COMMAND ${CMAKE_COMMAND} -E copy_directory
-        ${CMAKE_CURRENT_SOURCE_DIR}/testdata/sample_rims
-        ${CMAKE_CURRENT_BINARY_DIR}/testdata/sample_rims
-    COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/../scripts/prepare-test-data.sh
-        ${CMAKE_CURRENT_BINARY_DIR}/testdata
-    COMMENT "Preparing unit-test fixtures"
-    VERBATIM
-)
-add_dependencies(nv-attestation-unit-tests prepare-test-data-for-unit-tests)
+# Fixture preparation needs bash, openssl, cbor-diag and a Python venv. Where
+# those are unavailable (e.g. Windows), turn this off and copy in fixtures
+# prepared on another machine: the generated data is platform independent.
+option(NVAT_PREPARE_TEST_DATA "Generate unit-test fixtures at build time" ON)
+if(NVAT_PREPARE_TEST_DATA)
+    add_custom_target(prepare-test-data-for-unit-tests ALL
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+            ${CMAKE_CURRENT_SOURCE_DIR}/testdata/sample_rims
+            ${CMAKE_CURRENT_BINARY_DIR}/testdata/sample_rims
+        COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/../scripts/prepare-test-data.sh
+            ${CMAKE_CURRENT_BINARY_DIR}/testdata
+        COMMENT "Preparing unit-test fixtures"
+        VERBATIM
+    )
+    add_dependencies(nv-attestation-unit-tests prepare-test-data-for-unit-tests)
+endif()
 
 include(GoogleTest)
 

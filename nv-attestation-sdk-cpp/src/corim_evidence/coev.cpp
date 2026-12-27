@@ -383,7 +383,7 @@ Error parse_spdm_toc(const std::vector<uint8_t>& bytes, SpdmToc& out) {
         return Error::EvidenceMalformed;
     }
 
-    std::unique_ptr<spdm_toc_map> decoded(new spdm_toc_map{});
+    std::unique_ptr<spdm_toc_map> decoded(new spdm_toc_map());
     size_t consumed = 0;
     int rc = cbor_decode_tagged_spdm_toc(bytes.data(), bytes.size(), decoded.get(), &consumed);
     if (rc != ZCBOR_SUCCESS) {

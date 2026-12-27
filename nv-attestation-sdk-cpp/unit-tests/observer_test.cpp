@@ -21,11 +21,10 @@
 #include <string>
 #include <vector>
 
-#include <unistd.h>
-
 #include "gtest/gtest.h"
 
 #include "local_https_test_server.h"
+#include "test_utils.h"
 #include "nv_attestation/corim_evidence/corim_store.h"
 #include "nv_attestation/nv_cache.h"
 #include "nv_attestation/nv_http.h"
@@ -136,11 +135,8 @@ TEST_F(ObserverTest, ReportsHttpFailureWithoutStatus) {
 }
 
 TEST_F(ObserverTest, ReportsCorimCacheMissThenHit) {
-    char buf[] = "/tmp/nvat_observer_test_rim_XXXXXX";
-    int fd = ::mkstemp(buf);
-    ASSERT_GE(fd, 0);
-    ::close(fd);
-    const std::string path = buf;
+    const std::string path = make_temp_file("nvat_observer_test_rim_");
+    ASSERT_FALSE(path.empty());
     {
         std::ofstream out(path, std::ios::binary);
         out << "RIM-BYTES";

@@ -212,6 +212,7 @@ OcspGetResponse.AiaEnabledSkipsCertWithoutAia
 ParseUriTest.HttpUrls
 ParseUriTest.HttpsUrls
 ParseUriTest.InvalidUrls
+ReadFileIntoStringTest.ReturnsBinaryContentUnchanged
 ReverseTopologicalSort.CycleInOneComponentOnly
 ReverseTopologicalSort.DiamondGraph
 ReverseTopologicalSort.DisconnectedComponents

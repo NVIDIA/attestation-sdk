@@ -45,7 +45,11 @@ class LocalHttpsTestServer {
   private:
     static int find_free_port();
 
+#ifdef _WIN32
+    void *m_process = nullptr; // HANDLE of the server process
+#else
     pid_t m_pid = -1;
+#endif
     int m_port = 0;
     std::string m_cert_dir = "testdata/tls_test";
 };
