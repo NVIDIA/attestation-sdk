@@ -15,6 +15,9 @@
  * limitations under the License.
  */
 
+#include <cstdio>
+#include <fstream>
+#include <string>
 #include <thread>
 
 //third party
@@ -172,6 +175,27 @@ TEST_F(CustomLoggerTest, NullLoggerTest) {
     ASSERT_TRUE(logger.should_log(LogLevel::INFO, __FILE__, __FUNCTION__, __LINE__));
     logger.log(LogLevel::INFO, "test message!", __FILE__, __FUNCTION__, __LINE__);
     logger.flush();
+}
+
+// readFileIntoString must return the file byte for byte: callers read binary
+// data (signatures, CBOR). In text mode, Windows would turn CRLF into LF and
+// stop at 0x1A (Ctrl-Z); POSIX systems do neither, so this test passes there
+// with or without binary mode and guards the Windows behavior.
+TEST(ReadFileIntoStringTest, ReturnsBinaryContentUnchanged) {
+    const std::string path = "read_file_into_string_binary_test.bin";
+    std::string expected("a\r\nb\x1A" "c", 6);
+    expected.push_back('\0');
+    expected += std::string("\xFF\x00\r\n", 4);
+    {
+        std::ofstream out(path, std::ios::binary | std::ios::trunc);
+        ASSERT_TRUE(out.good());
+        out.write(expected.data(), static_cast<std::streamsize>(expected.size()));
+    }
+    std::string actual;
+    Error err = readFileIntoString(path, actual);
+    std::remove(path.c_str());
+    ASSERT_EQ(err, Error::Ok);
+    EXPECT_EQ(actual, expected);
 }
 
 TEST(Base64UrlTest, RoundTripAllTailLengths) {
