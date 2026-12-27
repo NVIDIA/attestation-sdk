@@ -31,6 +31,7 @@
 #include <nlohmann/json.hpp>
 
 #include "local_https_test_server.h"
+#include "test_utils.h"
 #include "nv_attestation/corim_evidence/corim_store.h"
 #include "nv_attestation/error.h"
 #include "nv_attestation/nv_http.h"
@@ -45,13 +46,10 @@ constexpr const char *kNvidiaRimPrefix =
 class TempFile {
   public:
     explicit TempFile(const std::string &contents) {
-        char buf[] = "/tmp/nvat_corim_store_XXXXXX";
-        int fd = ::mkstemp(buf);
-        if (fd < 0) {
-            throw std::system_error(errno, std::generic_category(), "mkstemp");
+        m_path = make_temp_file("nvat_corim_store_");
+        if (m_path.empty()) {
+            throw std::system_error(errno, std::generic_category(), "make_temp_file");
         }
-        ::close(fd);
-        m_path = buf;
         std::ofstream out(m_path, std::ios::binary);
         out.write(contents.data(), static_cast<std::streamsize>(contents.size()));
     }

@@ -13,8 +13,6 @@
 #include <string>
 #include <vector>
 
-#include <unistd.h>
-
 #include "gtest/gtest.h"
 #include <jwt-cpp/jwt.h>
 #include "jwt-cpp/traits/nlohmann-json/traits.h"
@@ -22,6 +20,7 @@
 #include <openssl/pem.h>
 
 #include "local_https_test_server.h"
+#include "test_utils.h"
 #include "nv_attestation/claims.h"
 #include "nv_attestation/ear_mapper.h"
 #include "nv_attestation/nv_x509.h"
@@ -176,12 +175,10 @@ class VerifyEarServerTest : public ::testing::Test {
         const std::string x509_dir = "testdata/x509_cert_chain";
         m_ca_cert_path = tls_dir + "/tls_ca_cert.pem";
 
-        char temp_dir_template[] = "/tmp/nvat_verify_ear_XXXXXX";
-        const char* created_temp_dir = ::mkdtemp(temp_dir_template);
-        if (created_temp_dir == nullptr) {
+        m_temp_dir = make_temp_dir("nvat_verify_ear_");
+        if (m_temp_dir.empty()) {
             return;
         }
-        m_temp_dir = created_temp_dir;
 
         std::string leaf_pem;
         if (nvattestation::readFileIntoString(
@@ -319,7 +316,7 @@ class VerifyEarServerTest : public ::testing::Test {
         }
         m_temp_files.clear();
         if (!m_temp_dir.empty()) {
-            if (::rmdir(m_temp_dir.c_str()) != 0) {
+            if (remove_empty_dir(m_temp_dir) != 0) {
                 ADD_FAILURE() << "Failed to remove temporary EAR directory: "
                               << m_temp_dir;
             }
@@ -586,7 +583,7 @@ TEST_F(VerifyEarServerTest, JwksRedirectIsRejected) {
     EXPECT_EQ(err, Error::VerifierJwksError);
     EXPECT_TRUE(out.empty());
     EXPECT_TRUE(captured_authorization(m_redirect_headers_path).empty());
-    EXPECT_NE(::access(m_redirect_target_headers_path.c_str(), F_OK), 0);
+    EXPECT_FALSE(std::ifstream(m_redirect_target_headers_path).good());
     EXPECT_EQ(logs.find(kServiceKey), std::string::npos);
 }
 

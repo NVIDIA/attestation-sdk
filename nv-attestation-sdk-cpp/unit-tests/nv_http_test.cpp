@@ -25,7 +25,9 @@
 #include "gtest/gtest.h"
 
 #include "local_https_test_server.h"
+#ifndef _WIN32 // the system CA store lookup is Linux-only
 #include "nv_http_ca_store.h"
+#endif
 
 using namespace nvattestation;
 
@@ -57,6 +59,7 @@ TEST(HttpOptions, SetBothTlsCaCertAndCaPath) {
     ASSERT_EQ(options.tls_ca_path, "/etc/ssl/certs");
 }
 
+#ifndef _WIN32
 TEST(LinuxCaStoreTest, DirectoryOverrideKeepsDefaultBundle) {
     const auto store = with_ca_store_defaults({nullptr, "/custom/certs"}, {"/system/ca.crt", nullptr});
     EXPECT_STREQ(store.bundle, "/system/ca.crt");
@@ -75,6 +78,7 @@ TEST(LinuxCaStoreTest, ExplicitOptionsReplaceCorrespondingDefaults) {
     EXPECT_STREQ(store.bundle, "/custom/ca.crt");
     EXPECT_STREQ(store.directory, "/custom/certs");
 }
+#endif // _WIN32
 
 // === TLS Integration Tests ===
 // Spins up a local Python HTTPS server with self-signed certs and verifies
@@ -104,6 +108,7 @@ protected:
 LocalHttpsTestServer NvHttpClientTlsTest::m_server;
 bool NvHttpClientTlsTest::m_setup_ok = false;
 
+#ifndef _WIN32 // select_linux_ca_store() is Linux-only
 TEST_F(NvHttpClientTlsTest, SelectsTheFirstAvailableSystemCaBundle) {
     const auto missing = cert_path("missing-ca.crt");
     const auto bundle = cert_path("tls_ca_cert.pem");
@@ -129,6 +134,7 @@ TEST_F(NvHttpClientTlsTest, LeavesSystemCaStoreUnsetWhenNoLocationIsUsable) {
     EXPECT_EQ(store.bundle, nullptr);
     EXPECT_EQ(store.directory, nullptr);
 }
+#endif // _WIN32
 
 TEST_F(NvHttpClientTlsTest, GetAsString) {
     HttpOptions options;

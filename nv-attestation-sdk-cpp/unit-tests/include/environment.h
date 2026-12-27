@@ -9,6 +9,38 @@
 #include "nv_attestation/utils.h"
 #include "test_utils.h"
 
+#ifdef _WIN32
+#include <cstdio>
+#include <mutex>
+#include <spdlog/spdlog.h>
+#include <spdlog/sinks/base_sink.h>
+
+// spdlog's Windows console sinks write to the Win32 stderr handle captured when
+// the logger is created, so testing::internal::CaptureStderr (which redirects
+// the CRT's file descriptor 2) never sees SDK logs. Tests that assert on a
+// diagnostic would then fail on Windows only. This sink writes through the CRT
+// stderr stream on every call, the same path the logs take on Linux.
+class CrtStderrSink : public spdlog::sinks::base_sink<std::mutex> {
+ protected:
+  void sink_it_(const spdlog::details::log_msg& msg) override {
+    spdlog::memory_buf_t formatted;
+    formatter_->format(msg, formatted);
+    std::fwrite(formatted.data(), 1, formatted.size(), stderr);
+  }
+  void flush_() override { std::fflush(stderr); }
+};
+
+static void route_sdk_logs_through_crt_stderr() {
+  auto logger = spdlog::get("nvat");
+  if (logger == nullptr) {
+    return;
+  }
+  logger->sinks().clear();
+  logger->sinks().push_back(std::make_shared<CrtStderrSink>());
+  logger->set_pattern("%Y-%m-%d %H:%M:%S.%e [%n] [%@ %!] [%l] %v");
+}
+#endif
+
 using namespace nvattestation;
 
 class Environment : public ::testing::Environment {
@@ -61,6 +93,9 @@ class Environment : public ::testing::Environment {
       std::cerr << "Failed to initialize SDK" << std::endl;
       exit(1);
     }
+#ifdef _WIN32
+    route_sdk_logs_through_crt_stderr();
+#endif
 
     std::string git_repo_root;
     if (get_git_repo_root(git_repo_root) != Error::Ok) {

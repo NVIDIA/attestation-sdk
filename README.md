@@ -59,6 +59,21 @@ Start with the [CoRIM documentation](https://docs.nvidia.com/attestation/nv-atte
 
 For a source install, refer to the [CLI Introduction](https://docs.nvidia.com/attestation/nv-attestation-sdk-cpp/latest/overview.html).
 
+#### Building from source on Windows (x64)
+
+`nvattest` and the SDK build on Windows with MSVC. This has been tested for verification of evidence read from a file (`--gpu-evidence-source file`), with the local or remote verifier. Requirements: Visual Studio 2022 C++ build tools, CMake, Ninja, Rust, and [vcpkg](https://github.com/microsoft/vcpkg). From a Developer Command Prompt for VS 2022:
+
+```bat
+vcpkg install curl[openssl] libxml2 openssl pkgconf xmlsec zlib --triplet x64-windows-static-md
+cmake -S nv-attestation-cli -B build -G Ninja -DCMAKE_BUILD_TYPE=Release ^
+  -DCMAKE_TOOLCHAIN_FILE=%VCPKG_ROOT%\scripts\buildsystems\vcpkg.cmake ^
+  -DVCPKG_TARGET_TRIPLET=x64-windows-static-md -DUSE_SYSTEM_DEPS=ON -DBUILD_SHARED_LIBS=OFF ^
+  -DPKG_CONFIG_EXECUTABLE=%VCPKG_ROOT%\installed\x64-windows-static-md\tools\pkgconf\pkgconf.exe
+cmake --build build --target nvattest
+```
+
+TLS uses the Windows certificate store unless a CA bundle or directory is configured. To build and run the unit tests, use `-DBUILD_TESTING=ON`, and put Git for Windows' `bash` (which includes `openssl`) ahead of `C:\Windows\System32\bash.exe` on `PATH`. Fixture generation (`NVAT_PREPARE_TEST_DATA`, on by default) also needs `cbor-diag` and Python. Alternatively, turn it off and copy in fixtures generated on Linux: they are platform independent.
+
 **Note:** For Confidential Computing attestation, these steps must be performed in a CVM connected to an NVIDIA GPU. See [Prerequisites](#prerequisites) above.
 
 ### Attestation

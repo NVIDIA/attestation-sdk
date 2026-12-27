@@ -21,7 +21,7 @@
 #include <memory>
 #include <algorithm>
 #include <mutex>
-#include <dlfcn.h>
+#include "nv_attestation/platform_compat.h"
 
 #include "nv_attestation/log.h"
 #include "nv_attestation/error.h"

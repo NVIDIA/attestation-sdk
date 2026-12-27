@@ -20,6 +20,17 @@
 #include <cstdlib>
 #include <iostream>
 #include <sstream>
+#include <vector>
+
+#ifdef _WIN32
+#include <direct.h>
+#include <fcntl.h>
+#include <io.h>
+#include <random>
+#include <sys/stat.h>
+#else
+#include <unistd.h>
+#endif
 
 #include "nv_attestation/gpu/claims.h"
 #include "nv_attestation/claims.h"
@@ -181,8 +192,87 @@ MockGpuEvidenceData MockGpuEvidenceData::create_rubin_scenario() {
     );
 }
 
+std::string temp_file_path(const std::string& file_name) {
+#ifdef _WIN32
+    const char* dir = std::getenv("TEMP");
+    return std::string(dir != nullptr ? dir : ".") + "\\" + file_name;
+#else
+    const char* dir = std::getenv("TMPDIR");
+    return std::string(dir != nullptr ? dir : "/tmp") + "/" + file_name;
+#endif
+}
+
+#ifdef _WIN32
+namespace {
+// Windows has no mkstemp()/mkdtemp(): try random names until one is created
+// exclusively (_O_EXCL / _mkdir fail if the name already exists).
+template <typename CreateFn>
+std::string create_unique_temp(const std::string& prefix, CreateFn create) {
+    static const char kHex[] = "0123456789abcdef";
+    std::random_device rd;
+    for (int attempt = 0; attempt < 100; ++attempt) {
+        std::string name = prefix;
+        for (int i = 0; i < 12; ++i) {
+            name.push_back(kHex[rd() % 16]);
+        }
+        const std::string path = temp_file_path(name);
+        if (create(path)) {
+            return path;
+        }
+        if (errno != EEXIST) {
+            return "";
+        }
+    }
+    return "";
+}
+} // namespace
+
+std::string make_temp_file(const std::string& prefix) {
+    return create_unique_temp(prefix, [](const std::string& path) {
+        int fd = _open(path.c_str(), _O_CREAT | _O_EXCL | _O_RDWR | _O_BINARY, _S_IREAD | _S_IWRITE);
+        if (fd < 0) return false;
+        _close(fd);
+        return true;
+    });
+}
+
+std::string make_temp_dir(const std::string& prefix) {
+    return create_unique_temp(prefix, [](const std::string& path) { return _mkdir(path.c_str()) == 0; });
+}
+
+int remove_empty_dir(const std::string& path) {
+    return _rmdir(path.c_str());
+}
+#else
+std::string make_temp_file(const std::string& prefix) {
+    std::string tmpl = temp_file_path(prefix + "XXXXXX");
+    std::vector<char> buf(tmpl.begin(), tmpl.end());
+    buf.push_back('\0');
+    int fd = ::mkstemp(buf.data());
+    if (fd < 0) return "";
+    ::close(fd);
+    return std::string(buf.data());
+}
+
+std::string make_temp_dir(const std::string& prefix) {
+    std::string tmpl = temp_file_path(prefix + "XXXXXX");
+    std::vector<char> buf(tmpl.begin(), tmpl.end());
+    buf.push_back('\0');
+    const char* created = ::mkdtemp(buf.data());
+    return created != nullptr ? std::string(created) : std::string();
+}
+
+int remove_empty_dir(const std::string& path) {
+    return ::rmdir(path.c_str());
+}
+#endif
+
 Error get_git_repo_root(std::string& out_git_repo_root) {
+#ifdef _WIN32
+    std::string git_cmd = "git rev-parse --show-toplevel 2>NUL";
+#else
     std::string git_cmd = "git rev-parse --show-toplevel 2>/dev/null";
+#endif
     FILE* pipe = popen(git_cmd.c_str(), "r");
     if (pipe) {
         char buffer[1024];

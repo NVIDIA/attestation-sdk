@@ -30,10 +30,8 @@
 #include <openssl/err.h>
 #include <openssl/rand.h>
 #include <errno.h>
-#include <dlfcn.h>
+#include "platform_compat.h"
 #include "error.h"
-#include <sys/types.h>
-#include <sys/stat.h>
 #include "log.h"
 #include <nlohmann/json.hpp>
 #include <curl/curl.h>

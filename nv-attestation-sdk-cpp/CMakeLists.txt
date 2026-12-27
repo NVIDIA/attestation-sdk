@@ -96,7 +96,9 @@ target_include_directories(own-jwt-cpp
     INTERFACE ${jwt-cpp_SOURCE_DIR}/include)
 # jwt-cpp is advertised as a c++11 library. but it somehow uses c++17 features,
 # but it should work with c++14 also. so disable this warning.
-target_compile_options(own-jwt-cpp INTERFACE -Wno-c++17-extensions)
+if(NOT MSVC)
+  target_compile_options(own-jwt-cpp INTERFACE -Wno-c++17-extensions)
+endif()
 
 FetchContent_Declare(json GIT_REPOSITORY https://github.com/nlohmann/json.git GIT_TAG v3.12.0 GIT_SHALLOW TRUE EXCLUDE_FROM_ALL)
 FetchContent_MakeAvailable(json)
@@ -128,7 +130,17 @@ target_compile_definitions(zcbor_lib PUBLIC ${ZCBOR_ABI_DEFINITIONS})
 # Override zcbor's logging to use our spdlog bridge
 target_compile_definitions(zcbor_lib PRIVATE ZCBOR_PRINT_FUNC=nvat_zcbor_log)
 
-target_compile_options(zcbor_lib PRIVATE -include ${CMAKE_CURRENT_SOURCE_DIR}/include/zcbor_logger.h)
+if(MSVC)
+  # zcbor is written for GCC/Clang: it needs C11 (_Static_assert) and uses
+  # __attribute__ and a weak strnlen(); see zcbor_msvc_compat.h.
+  target_compile_options(zcbor_lib PRIVATE /std:c11
+    /FI${CMAKE_CURRENT_SOURCE_DIR}/include/zcbor_msvc_compat.h
+    /FI${CMAKE_CURRENT_SOURCE_DIR}/include/zcbor_logger.h)
+  # C4334 (32-bit shift widened to 64 bits): zcbor only shifts 1U by 0..3.
+  target_compile_options(zcbor_lib PRIVATE /wd4334)
+else()
+  target_compile_options(zcbor_lib PRIVATE -include ${CMAKE_CURRENT_SOURCE_DIR}/include/zcbor_logger.h)
+endif()
 
 # ZCBOR_VERBOSE only in Debug-without-sanitizer; trace macros do unchecked OOB reads.
 if(CMAKE_BUILD_TYPE STREQUAL "Debug" AND (NOT SANITIZER OR SANITIZER STREQUAL "OFF"))
@@ -226,9 +238,32 @@ if(REGENERATE_ZCBOR)
     add_custom_target(zcbor-generated DEPENDS ${GENERATED_SOURCES} ${GENERATED_HEADERS})
 endif()
 
-set_source_files_properties(${GENERATED_SOURCES} PROPERTIES
-    COMPILE_OPTIONS "-include;${CMAKE_CURRENT_SOURCE_DIR}/include/zcbor_logger.h;-Wno-type-limits"
-)
+if(MSVC)
+    # MSVC has no C VLAs: compile copies of the generated decoders in which the
+    # state-array size is a constant expression (see cmake/nvat_zcbor_msvc.cmake).
+    set(_zcbor_msvc_sources "")
+    foreach(_gen_src ${GENERATED_SOURCES})
+        get_filename_component(_gen_name ${_gen_src} NAME)
+        set(_msvc_src ${CMAKE_CURRENT_BINARY_DIR}/generated-msvc/${_gen_name})
+        add_custom_command(
+            OUTPUT ${_msvc_src}
+            COMMAND ${CMAKE_COMMAND} -DIN=${_gen_src} -DOUT=${_msvc_src}
+                    -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/nvat_zcbor_msvc.cmake
+            DEPENDS ${_gen_src} ${CMAKE_CURRENT_SOURCE_DIR}/cmake/nvat_zcbor_msvc.cmake
+            COMMENT "Preparing ${_gen_name} for MSVC"
+            VERBATIM
+        )
+        list(APPEND _zcbor_msvc_sources ${_msvc_src})
+    endforeach()
+    set(GENERATED_SOURCES ${_zcbor_msvc_sources})
+    set_source_files_properties(${GENERATED_SOURCES} PROPERTIES
+        COMPILE_OPTIONS "/std:c11;/FI${CMAKE_CURRENT_SOURCE_DIR}/include/zcbor_msvc_compat.h;/FI${CMAKE_CURRENT_SOURCE_DIR}/include/zcbor_logger.h"
+    )
+else()
+    set_source_files_properties(${GENERATED_SOURCES} PROPERTIES
+        COMPILE_OPTIONS "-include;${CMAKE_CURRENT_SOURCE_DIR}/include/zcbor_logger.h;-Wno-type-limits"
+    )
+endif()
 
 if(NOT REGENERATE_ZCBOR)
     # Generated sources are committed; track CDDL files so CMake recompiles if
@@ -499,17 +534,32 @@ else()
 
 endif() # USE_SYSTEM_DEPS
 
-add_compile_options(-Wall -Wextra -Wpedantic -pedantic)
-if (CMAKE_VERSION VERSION_LESS 3.24.0 AND CMAKE_COMPILE_WARNING_AS_ERROR)
-  add_compile_options(-Werror)
-endif()
-# TODO: Remove this and handle problems before GA.
-#       Unused params and variables natural during development.
-add_compile_options(-Wno-unused -Wno-unused-parameter)
+if(MSVC)
+  # /utf-8: sources are UTF-8. /EHsc: standard C++ exceptions. /bigobj: large generated sources.
+  add_compile_options(/W3 /utf-8 /EHsc /bigobj /permissive- /Zc:__cplusplus)
+  # C4267/C4244: implicit integer narrowing. GCC only reports these with -Wconversion,
+  # which the GCC build does not enable; keep both compilers on the same warning set.
+  add_compile_options(/wd4267 /wd4244)
+  # C4273: zcbor_common.h redeclares strnlen() without the UCRT's dllimport.
+  add_compile_options(/wd4273)
+  # NOGDI: <wingdi.h> defines ERROR, which clashes with LogLevel::ERROR.
+  add_compile_definitions(_CRT_SECURE_NO_WARNINGS WIN32_LEAN_AND_MEAN NOMINMAX NOGDI)
+  if (CMAKE_VERSION VERSION_LESS 3.24.0 AND CMAKE_COMPILE_WARNING_AS_ERROR)
+    add_compile_options(/WX)
+  endif()
+else()
+  add_compile_options(-Wall -Wextra -Wpedantic -pedantic)
+  if (CMAKE_VERSION VERSION_LESS 3.24.0 AND CMAKE_COMPILE_WARNING_AS_ERROR)
+    add_compile_options(-Werror)
+  endif()
+  # TODO: Remove this and handle problems before GA.
+  #       Unused params and variables natural during development.
+  add_compile_options(-Wno-unused -Wno-unused-parameter)
 
-# Add debug flags if Debug build or any sanitizer is used
-if(CMAKE_BUILD_TYPE STREQUAL "Debug" OR (SANITIZER AND NOT SANITIZER STREQUAL "OFF"))
-  add_compile_options(-g3 -O0 -fno-omit-frame-pointer)
+  # Add debug flags if Debug build or any sanitizer is used
+  if(CMAKE_BUILD_TYPE STREQUAL "Debug" OR (SANITIZER AND NOT SANITIZER STREQUAL "OFF"))
+    add_compile_options(-g3 -O0 -fno-omit-frame-pointer)
+  endif()
 endif()
 
 # Make __FILE__ relative to source directory for cleaner log output.
@@ -688,12 +738,16 @@ install(FILES "${CMAKE_CURRENT_BINARY_DIR}/include/nvat.h"
   COMPONENT Development
 )
 
-install(EXPORT nvatTargets
-  FILE nvatTargets.cmake
-  NAMESPACE nvat::
-  DESTINATION ${CMAKE_INSTALL_DATADIR}/cmake/nvat
-  COMPONENT Development
-)
+# A static libnvat embeds private dependencies (jwt-cpp, json, regorus) that are
+# not exported, so the CMake package export only applies to the shared library.
+if(BUILD_SHARED_LIBS)
+  install(EXPORT nvatTargets
+    FILE nvatTargets.cmake
+    NAMESPACE nvat::
+    DESTINATION ${CMAKE_INSTALL_DATADIR}/cmake/nvat
+    COMPONENT Development
+  )
+endif()
 
 install(FILES
     cmake/FindLibXml2.cmake

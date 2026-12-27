@@ -186,3 +186,15 @@ public:
 };
 
 Error get_git_repo_root(std::string& out_git_repo_root);
+
+// Returns a path for a scratch file in the system temporary directory.
+std::string temp_file_path(const std::string& file_name);
+
+// Portable mkstemp()/mkdtemp(): create a new empty file or directory with a
+// unique name starting with prefix in the system temporary directory and
+// return its path, or an empty string on failure.
+std::string make_temp_file(const std::string& prefix);
+std::string make_temp_dir(const std::string& prefix);
+
+// Portable rmdir(): removes an empty directory. Returns 0 on success.
+int remove_empty_dir(const std::string& path);

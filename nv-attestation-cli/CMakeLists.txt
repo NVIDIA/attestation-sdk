@@ -20,6 +20,11 @@ endif()
 
 set(CMAKE_CXX_STANDARD 14)
 set(CMAKE_COMPILE_WARNING_AS_ERROR ON)
+if(MSVC)
+    # Same as the SDK: MSVC flags standard CRT functions such as getenv as
+    # deprecated (C4996), which would fail the build with warnings as errors.
+    add_compile_definitions(_CRT_SECURE_NO_WARNINGS)
+endif()
 
 set(CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG} -g -O0")
 

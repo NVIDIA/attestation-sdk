@@ -112,12 +112,12 @@ TEST_F(SwitchEvidenceTest, CanSerializeAndDeserialize) {
     ASSERT_FALSE(json_string.empty());
 
     // save to a temp file
-    std::string temp_file_path = "/tmp/switch_evidence_ls10.json";
-    std::ofstream temp_file(temp_file_path);
+    std::string evidence_file_path = temp_file_path("switch_evidence_ls10.json");
+    std::ofstream temp_file(evidence_file_path);
     temp_file << json_string;
 
     SwitchEvidenceSourceFromJsonFile source;
-    error = SwitchEvidenceSourceFromJsonFile::create(temp_file_path, source);
+    error = SwitchEvidenceSourceFromJsonFile::create(evidence_file_path, source);
     ASSERT_EQ(error, Error::Ok);
 
     std::vector<std::shared_ptr<SwitchEvidence>> deserialized_evidence_list;

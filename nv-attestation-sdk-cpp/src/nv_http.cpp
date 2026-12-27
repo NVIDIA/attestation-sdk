@@ -146,6 +146,17 @@ const char* curl_error_kind(CURLcode curl_code) {
         const char* ca_bundle = m_options.tls_ca_cert.empty() ? nullptr : m_options.tls_ca_cert.c_str();
         const char* ca_directory = m_options.tls_ca_path.empty() ? nullptr : m_options.tls_ca_path.c_str();
 
+#ifdef _WIN32
+        // libcurl built with OpenSSL has no default CA store on Windows: use the
+        // Windows certificate store as the system default, for the proxy and, unless
+        // the caller supplied its own CA bundle or directory (which must then be the
+        // only trust anchors, as on Linux), for the origin. Verification stays on.
+        curl_easy_setopt(curl_handle.get(), CURLOPT_PROXY_SSL_OPTIONS, static_cast<long>(CURLSSLOPT_NATIVE_CA));
+        if (ca_bundle == nullptr && ca_directory == nullptr) {
+            curl_easy_setopt(curl_handle.get(), CURLOPT_SSL_OPTIONS, static_cast<long>(CURLSSLOPT_NATIVE_CA));
+        }
+#endif
+
 #ifdef NVAT_RESOLVE_LINUX_CA_STORE
         const LinuxCaStore store{m_system_ca_bundle, m_system_ca_directory};
         // Use the system store for the HTTPS proxy's own TLS certificate.
